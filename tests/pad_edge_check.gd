@@ -11,8 +11,8 @@ extends SceneTree
 ## has to land exactly on the plane, at the foot exactly on the natural ground, and halfway
 ## down the wall exactly on the stamp's own fade - at any angle, for a rectangle and an oval.
 
-const TERRAIN := preload("res://world/terrain.gd")
-const STAMP := preload("res://world/terrain_stamp/terrain_stamp.tscn")
+const TERRAIN := preload("res://addons/terrain/terrain.gd")
+const STAMP := preload("res://addons/terrain/terrain_stamp/terrain_stamp.tscn")
 
 var failures := 0
 var _space: PhysicsDirectSpaceState3D
@@ -31,7 +31,7 @@ func check(condition: bool, message: String) -> void:
 func _run() -> void:
 	var plain := StaticBody3D.new()
 	plain.set_script(TERRAIN)
-	plain.raw_path = "res://terrain/island.r16"
+	plain.raw_path = "res://addons/terrain/data/island.r16"
 	plain.world_size = 620.0
 	plain.height_scale = 180.0
 	root.add_child(plain)
@@ -39,7 +39,7 @@ func _run() -> void:
 
 	var terrain := StaticBody3D.new()
 	terrain.set_script(TERRAIN)
-	terrain.raw_path = "res://terrain/island.r16"
+	terrain.raw_path = "res://addons/terrain/data/island.r16"
 	terrain.world_size = 620.0
 	terrain.height_scale = 180.0
 	root.add_child(terrain)

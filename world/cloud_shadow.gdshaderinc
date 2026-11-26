@@ -1,5 +1,5 @@
 // Cloud shadows: dark blobs drifting across the ground and the sea, shared by
-// world/terrain.gdshader and world/ocean.gdshader so a shadow runs from the hill onto the
+// addons/terrain/terrain.gdshader and world/ocean.gdshader so a shadow runs from the hill onto the
 // water without a seam.
 //
 // Not the sky's clouds - those are painted on the dome at no particular distance, and have

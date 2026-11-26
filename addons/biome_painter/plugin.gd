@@ -23,10 +23,10 @@ extends EditorPlugin
 ## undoable by the app that saved it. Keep the file under version control (it already is - see
 ## README.md) and revert it there if a stroke goes wrong.
 ##
-## See world/terrain.gd's biome_path and biome_palette_path docs for the two files this reads
+## See addons/terrain/terrain.gd's biome_path and biome_palette_path docs for the two files this reads
 ## and writes, and terrain.gdshader's biome_map/biome_palette uniforms for how they draw.
 
-const TERRAIN_SCRIPT := preload("res://world/terrain.gd")
+const TERRAIN_SCRIPT := preload("res://addons/terrain/terrain.gd")
 
 ## For a test to reach the one running instance without standing up a second plugin (which
 ## would add a second, conflicting dock) - see addons/biome_painter_live_check.

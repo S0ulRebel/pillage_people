@@ -39,18 +39,18 @@ Laid out by thing rather than by file type — see [CONVENTIONS.md](CONVENTIONS.
 | `actors/parts/` | Shared by both: the blade (hung off a hand bone with a hitbox along it) and the hit spark. |
 | `actors/outfit/` | Modular characters: a rigged body plus swappable pieces (heads, hats, coats, boots), and the workshop scene they are tried on in. See Modular characters below. |
 | `props/` | Placeable prefabs, one folder each, every one a `.tscn`: rocks, the rock arch, cargo (barrels and crates, which float), palms, grass, corals and seaweed (`reef/` grows them in the dive crater and through the shallows), fish schools, the shark, the cannon, the waterfall, and the double-deck ship moored off the beach. `grass/grass_patch.tscn` is a clump you place by hand under Terrain; `grass/grass.tscn` is the island-wide scatter. |
-| `world/terrain.*` | Reads the height map and builds the mesh + a `HeightMapShape3D` collider. |
+| `addons/terrain/terrain.*` | Reads the height map and builds the mesh + a `HeightMapShape3D` collider. |
 | `world/ocean.*` | The sea: waves, depth colour, shoreline foam, and an overhead camera that lets objects push a band through the surface. |
 | `world/sky.*` | The sky, day, golden hour and night: the dome's gradients, sun, moon and stars, and the clouds - see Clouds and weather below. `world/cloud_shadow.gdshaderinc` lays the clouds' shadows on the ground and the sea. |
 | `world/underwater.*` | The sea from below: a full-screen pass that fogs everything under the waterline blue, splits the screen along the swell when the camera is half in, and lays light shafts through the water. `world/waves.gdshaderinc` is the surface both it and the ocean draw. |
 | `world/tunnel.gd` | Tunnels and caves, placed under Terrain: draw a curve, pick a section (round, arch, shaft). Dead ends are capped, corners mitred, crossings opened. See Tunnels below. |
-| `world/terrain_stamp/` | Reshapes the island under it. Instance `terrain_stamp.tscn` under Terrain, place and turn it. **Add** puts a mountain, mesa, volcano or canyon on top (strength in m, negative digs); **Flatten**, **Cut down** and **Fill up** level the ground to the stamp's own height, shown in the editor as a see-through sheet. Shapes: a stamp image, or a soft rectangle or circle; the ground mesh is cut along a soft shape's outline and along the foot of its bank, so an edge as sharp as 0.25 m is a real edge at any angle, with a straight lip, a straight shadow and a collider that matches (Terrain's `cut_edges` turns this off). Stamp images come from the "Terrain - Stamp" ComfyUI workflow in `D:\code\gan`, stored as `.r16`. |
+| `addons/terrain/terrain_stamp/` | Reshapes the island under it. Instance `terrain_stamp.tscn` under Terrain, place and turn it. **Add** puts a mountain, mesa, volcano or canyon on top (strength in m, negative digs); **Flatten**, **Cut down** and **Fill up** level the ground to the stamp's own height, shown in the editor as a see-through sheet. Shapes: a stamp image, or a soft rectangle or circle; the ground mesh is cut along a soft shape's outline and along the foot of its bank, so an edge as sharp as 0.25 m is a real edge at any angle, with a straight lip, a straight shadow and a collider that matches (Terrain's `cut_edges` turns this off). Stamp images come from the "Terrain - Stamp" ComfyUI workflow in `D:\code\gan`, stored as `.r16`. |
 | `addons/biome_painter/` | Editor plugin: a brush that hand-overrides the automatic ground biome (grass, sand, rock, jungle) straight in the 3D viewport. See Painting the biome below. |
 | `ui/` | HUD, the floating health bars over the grunts, the touch controls, and the `SpringArm3D` chase camera. |
 | `systems/` | Sound: `sfx.gd`, `music.gd`, `ambience.gd`. See below. |
 | `art/` | Data only — imported models, generated audio, reference images. Nothing here is loaded as code. |
 | `art/models/characters/` | Bodies and pieces for the modular characters, named `<slot>_<name>.glb`. See the README there. |
-| `terrain/*.r16` | Height maps from `tools\make_heightmap.py` in `D:\code\gan`. |
+| `addons/terrain/data/*.r16` | Height maps from `tools\make_heightmap.py` in `D:\code\gan`. |
 
 ## The fight
 
@@ -291,7 +291,7 @@ Wading becomes swimming past `swim_depth` (1.3 m, about chest height).
 
 ## The island
 
-`terrain/heightmap.r16` is a **stylised** map: wide flat plains with a few isolated flat-topped
+`addons/terrain/data/heightmap.r16` is a **stylised** map: wide flat plains with a few isolated flat-topped
 mesas, about 78% of it near-level. Deliberate — the first map was ridges edge to edge, which
 left nowhere to build.
 
@@ -343,13 +343,13 @@ Useful settings on the Terrain node:
 | `collision_resolution` | 513 | collision samples per side (match `mesh_resolution` + 1) |
 | `cut_edges` | on | cut the ground mesh along soft stamps' outlines and bank feet, so a sharp pad edge is a real edge. Off, sharp edges are drawn from the height field alone and come out saw-toothed; edges wider than about 2.5 m look the same either way. No cost per frame. |
 | `chunk_quads` | 32 | quads per chunk side. The ground is built in chunks so an edit only rebuilds the chunks it touches: the whole island is about 3 s, one chunk about 10 ms, so a ticked stamp or tunnel follows the gizmo. Chunks are culled one by one too. |
-| `biome_path` | `terrain/island_biome.png` | the hand-painted overrides on the automatic biome. See Painting the biome below. |
-| `biome_palette_path` | `terrain/biome_palette.png` | the named colours `biome_path` indexes into. See Painting the biome below. |
+| `biome_path` | `addons/terrain/data/island_biome.png` | the hand-painted overrides on the automatic biome. See Painting the biome below. |
+| `biome_palette_path` | `addons/terrain/data/biome_palette.png` | the named colours `biome_path` indexes into. See Painting the biome below. |
 
 ## Painting the biome
 
 The ground's colour - grass, sand, rock, jungle - is decided entirely in `terrain.gdshader`
-from height, slope and noise. `world/terrain_stamp/` can force a whole shaped area to a chosen
+from height, slope and noise. `addons/terrain/terrain_stamp/` can force a whole shaped area to a chosen
 *height*; it has no opinion on colour. For "I don't want rock there" or "a patch of sand in
 the grass," or a biome the automatic rules have no name for at all - a scorched patch, a worn
 path, anything you can name and pick a colour for - there is a brush instead: the **Biome
@@ -580,10 +580,10 @@ with both a PC and an iPad in one repo, every pull collides on files nobody edit
 in `docs/` and the art in `art/references/` are data rather than textures, so each carries a
 `.gdignore`. `*.import` is gitignored.
 
-`terrain/` must NOT carry one, whatever it looks like it saves. A `.gdignore` hides a folder
+`addons/terrain/data/` must NOT carry one, whatever it looks like it saves. A `.gdignore` hides a folder
 from the exporter as well as from the editor, and no export filter reaches back in: `*.r16` in
 the preset looked right and shipped nothing, so the exported game opened with no island. The
-game reads `res://terrain/island.r16` with `FileAccess` at run time, and a file the exporter
+game reads `res://addons/terrain/data/island.r16` with `FileAccess` at run time, and a file the exporter
 cannot see is a file the build does not have.
 
 If Working Copy says a pull was aborted because of uncommitted changes, check what they are

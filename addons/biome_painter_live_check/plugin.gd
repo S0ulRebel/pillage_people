@@ -6,7 +6,7 @@ extends EditorPlugin
 ## in project.godot, found via Engine.get_meta() rather than a second instance of its own,
 ## which would add a second, conflicting dock - through a full paint stroke, an erase stroke,
 ## and a "no rock" scenario in the correct sense (a real named biome from an extensible list,
-## not a fixed rock/vegetation/jungle bias - see world/terrain.gd's biome_palette_path doc for
+## not a fixed rock/vegetation/jungle bias - see addons/terrain/terrain.gd's biome_palette_path doc for
 ## why that changed), with synthetic input events, inside a real headless editor:
 ## EditorInterface, EditorSelection and a physics raycast against a real World3D all as they
 ## actually are, not stood in for.
@@ -15,7 +15,7 @@ extends EditorPlugin
 ## and a running EditorPlugin's _forward_3d_gui_input, both editor-only, the same reason
 ## addons/terrain_live_check exists for stamps and tunnels.
 
-const TERRAIN := preload("res://world/terrain.gd")
+const TERRAIN := preload("res://addons/terrain/terrain.gd")
 const TMP_BIOME := "res://tests/_tmp_painter_check.png"
 const TMP_PALETTE := "res://tests/_tmp_painter_check_palette.png"
 
@@ -72,7 +72,7 @@ func _run() -> void:
 	var terrain := StaticBody3D.new()
 	terrain.name = "Terrain"
 	terrain.set_script(TERRAIN)
-	terrain.raw_path = "res://terrain/island.r16"
+	terrain.raw_path = "res://addons/terrain/data/island.r16"
 	terrain.world_size = 620.0
 	terrain.height_scale = 180.0
 	terrain.biome_path = TMP_BIOME

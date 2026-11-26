@@ -1,19 +1,19 @@
 [gd_scene format=4 uid="uid://j1ir151k7edo"]
 
 [ext_resource type="Script" uid="uid://bkc7twfr2trbx" path="res://main.gd" id="1_main"]
-[ext_resource type="Script" uid="uid://bxoj3b1bwd6fx" path="res://world/terrain.gd" id="2_terrain"]
+[ext_resource type="Script" uid="uid://bxoj3b1bwd6fx" path="res://addons/terrain/terrain.gd" id="2_terrain"]
 [ext_resource type="Script" uid="uid://fqh8ebw5stq0" path="res://actors/captain/captain.gd" id="3_player"]
 [ext_resource type="Script" uid="uid://dxdk8sjy0rour" path="res://ui/camera_rig.gd" id="4_camera"]
 [ext_resource type="Script" uid="uid://c2akjg3o2w1cg" path="res://ui/touch_controls.gd" id="5_touch"]
 [ext_resource type="Script" uid="uid://jp6u5yt0lgas" path="res://world/ocean.gd" id="7_ocean"]
 [ext_resource type="PackedScene" path="res://world/tunnel.tscn" id="8_cegan"]
-[ext_resource type="Material" uid="uid://cterrainmat01" path="res://world/terrain_material.tres" id="8_tmat"]
+[ext_resource type="Material" uid="uid://cterrainmat01" path="res://addons/terrain/terrain_material.tres" id="8_tmat"]
 [ext_resource type="Shader" uid="uid://ookfsmh7nlih" path="res://props/fish/fish.gdshader" id="9_074og"]
 [ext_resource type="Material" uid="uid://coceanmat01" path="res://world/ocean_material.tres" id="9_omat"]
 [ext_resource type="Texture2D" uid="uid://dey3gnwi67gt2" path="res://art/models/fish_blue_blue+fish+3d+model_basecolor.jpg" id="10_cegan"]
 [ext_resource type="Script" uid="uid://b01d3irkaowh3" path="res://props/waterfall/waterfall.gd" id="10_waterfall"]
 [ext_resource type="Material" path="res://world/sky_material.tres" id="11_sky"]
-[ext_resource type="PackedScene" path="res://world/terrain_stamp/terrain_stamp.tscn" id="18_074og"]
+[ext_resource type="PackedScene" path="res://addons/terrain/terrain_stamp/terrain_stamp.tscn" id="18_074og"]
 [ext_resource type="PackedScene" uid="uid://drmo55pskacng" path="res://art/models/rocks/rock_arch.glb" id="90_arch"]
 [ext_resource type="Script" uid="uid://d01ysgn2hxx6n" path="res://props/fish/fish_school.gd" id="91_fish"]
 [ext_resource type="PackedScene" uid="uid://btmjjhgk6x2j4" path="res://props/ship/ship.tscn" id="92_ship"]
@@ -107,7 +107,7 @@ transform = Transform3D(0.49329036, -0.032950465, -0.8692406, 1.8626451e-09, 0.9
 
 [node name="Terrain" type="StaticBody3D" parent="." unique_id=873208375]
 script = ExtResource("2_terrain")
-raw_path = "res://terrain/island.r16"
+raw_path = "res://addons/terrain/data/island.r16"
 world_size = 620.0
 height_scale = 180.0
 material = ExtResource("8_tmat")

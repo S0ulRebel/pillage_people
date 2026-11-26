@@ -100,7 +100,7 @@ func _run() -> void:
 			"the collision floor is %.3f m below the visible ground on hilltops - his boots"
 			% means.get("hilltop", 0.0)
 			+ " sink into the grass on the skyline. Check collision_resolution still matches"
-			+ " mesh_resolution + 1 in world/terrain.gd")
+			+ " mesh_resolution + 1 in addons/terrain/terrain.gd")
 	check(absf(means.get("flat", 99.0)) < FLAT_ALLOWED,
 			"flat ground is out by %.3f m, which is not a chord error - something has moved"
 			% means.get("flat", 0.0))

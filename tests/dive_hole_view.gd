@@ -51,7 +51,7 @@ func _run() -> void:
 	# The island without any stamp, to say how much each hole dug. Built the way
 	# terrain_stamp_check builds its plain terrain.
 	var plain := StaticBody3D.new()
-	plain.set_script(load("res://world/terrain.gd"))
+	plain.set_script(load("res://addons/terrain/terrain.gd"))
 	plain.raw_path = terrain.raw_path
 	plain.world_size = terrain.world_size
 	plain.height_scale = terrain.height_scale

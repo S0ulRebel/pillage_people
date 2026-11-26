@@ -153,7 +153,7 @@ examples are only there to show where we currently break it.
 signal. A node never reaches upwards or sideways with `get_node("../Sibling")` — that hardcodes
 where it happened to sit and breaks on any rename or re-parent.
 
-*Broken in three places:* `world/ocean.gd` and `world/terrain.gd` both do
+*Broken in three places:* `world/ocean.gd` and `addons/terrain/terrain.gd` both do
 `get_node_or_null("../Sun")`, and `world/tunnel.gd` does it for `../Terrain`.
 
 **2. A scene is the unit of reuse, and must run on its own.** If a scene only works when

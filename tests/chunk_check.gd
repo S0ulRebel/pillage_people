@@ -22,8 +22,8 @@ extends SceneTree
 ##   All of it twice: with the default 32-quad chunks, and with 48-quad ones, which 512 quads
 ##   do not divide, so the last row and column are ragged.
 
-const TERRAIN := preload("res://world/terrain.gd")
-const STAMP := preload("res://world/terrain_stamp/terrain_stamp.tscn")
+const TERRAIN := preload("res://addons/terrain/terrain.gd")
+const STAMP := preload("res://addons/terrain/terrain_stamp/terrain_stamp.tscn")
 const PATCH := preload("res://props/grass/grass_patch.tscn")
 
 var failures := 0
@@ -51,7 +51,7 @@ func _run() -> void:
 func _terrain(chunk_quads: int) -> Node3D:
 	var terrain := StaticBody3D.new()
 	terrain.set_script(TERRAIN)
-	terrain.raw_path = "res://terrain/island.r16"
+	terrain.raw_path = "res://addons/terrain/data/island.r16"
 	terrain.world_size = 620.0
 	terrain.height_scale = 180.0
 	terrain.chunk_quads = chunk_quads
@@ -61,7 +61,7 @@ func _terrain(chunk_quads: int) -> Node3D:
 func _mountain(at: Vector3) -> TerrainStamp:
 	var stamp := STAMP.instantiate() as TerrainStamp
 	stamp.name = "Mountain"
-	stamp.stamp_path = "res://world/terrain_stamp/stamps/mountain.r16"
+	stamp.stamp_path = "res://addons/terrain/terrain_stamp/stamps/mountain.r16"
 	stamp.strength = 45.0
 	stamp.length = 110.0
 	stamp.width = 90.0
@@ -73,7 +73,7 @@ func _mountain(at: Vector3) -> TerrainStamp:
 func _corner_stamp(at: Vector3) -> TerrainStamp:
 	var stamp := STAMP.instantiate() as TerrainStamp
 	stamp.name = "Corner"
-	stamp.stamp_path = "res://world/terrain_stamp/stamps/mesa.r16"
+	stamp.stamp_path = "res://addons/terrain/terrain_stamp/stamps/mesa.r16"
 	stamp.strength = 20.0
 	stamp.length = 40.0
 	stamp.width = 40.0

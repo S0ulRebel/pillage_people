@@ -7,8 +7,8 @@ extends SceneTree
 ## the tufts would stand where the ground used to be - so this one sits on a flatten stamp
 ## raised 6 m above the island, where that mistake would bury every tuft.
 
-const TERRAIN := preload("res://world/terrain.gd")
-const STAMP := preload("res://world/terrain_stamp/terrain_stamp.tscn")
+const TERRAIN := preload("res://addons/terrain/terrain.gd")
+const STAMP := preload("res://addons/terrain/terrain_stamp/terrain_stamp.tscn")
 const PATCH := preload("res://props/grass/grass_patch.tscn")
 
 var failures := 0
@@ -27,7 +27,7 @@ func check(condition: bool, message: String) -> void:
 func _run() -> void:
 	var terrain := StaticBody3D.new()
 	terrain.set_script(TERRAIN)
-	terrain.raw_path = "res://terrain/island.r16"
+	terrain.raw_path = "res://addons/terrain/data/island.r16"
 	terrain.world_size = 620.0
 	terrain.height_scale = 180.0
 	var at := Vector3(-60.0, 0.0, 40.0)

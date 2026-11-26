@@ -132,7 +132,7 @@ project already rejects view-dependent outlines).
    thinned and broken up as the foam ages. It draws the thick bubbly front, the lace trailing
    out to sea, the leftover lace on the wet sand, and the whitecaps. Foam is three off-white
    tones.
-5. **Sand.** The sand shader (`world/terrain.gdshader`) draws everything above the waterline:
+5. **Sand.** The sand shader (`addons/terrain/terrain.gdshader`) draws everything above the waterline:
    the tongues, the sheet of water on the sand, three steps of wet sand and the wash line. The
    sand is recoloured island-wide toward the reference.
 6. **Clearer shallows.** Much clearer water near the shore, so the sand and the lace show

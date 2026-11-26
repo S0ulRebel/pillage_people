@@ -13,9 +13,9 @@ export_presets.cfg
 # art/references/ are data, not textures, so each carries a .gdignore and Godot never imports
 # them.
 #
-# terrain/ USED TO, and must not. A .gdignore does not only hide a folder from the editor: the
+# addons/terrain/data/ USED TO, and must not. A .gdignore does not only hide a folder from the editor: the
 # exporter cannot see it either, and no export filter reaches back in - "*.r16" in the preset
-# looked right and shipped nothing. The build ran, failed to open res://terrain/island.r16,
+# looked right and shipped nothing. The build ran, failed to open res://addons/terrain/data/island.r16,
 # and came up with no island at all. Godot does not import .r16 anyway, so the folder costs
 # nothing being visible; the two .png height maps beside them are imported now, which is the
 # whole price.

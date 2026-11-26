@@ -9,8 +9,8 @@ extends SceneTree
 ## leaked past its border would lift a square of ground around the landform - the failure the
 ## stamp images are made 0 at the edge to prevent.
 
-const TERRAIN := preload("res://world/terrain.gd")
-const STAMP := preload("res://world/terrain_stamp/terrain_stamp.tscn")
+const TERRAIN := preload("res://addons/terrain/terrain.gd")
+const STAMP := preload("res://addons/terrain/terrain_stamp/terrain_stamp.tscn")
 
 var failures := 0
 
@@ -28,7 +28,7 @@ func check(condition: bool, message: String) -> void:
 func _terrain(stamps: Array) -> Node3D:
 	var terrain := StaticBody3D.new()
 	terrain.set_script(TERRAIN)
-	terrain.raw_path = "res://terrain/island.r16"
+	terrain.raw_path = "res://addons/terrain/data/island.r16"
 	terrain.world_size = 620.0
 	terrain.height_scale = 180.0
 	for stamp in stamps:
@@ -50,9 +50,9 @@ func _stamp(path: String, at: Vector3, strength: float, yaw: float) -> TerrainSt
 
 func _run() -> void:
 	var plain := _terrain([])
-	var mountain := _stamp("res://world/terrain_stamp/stamps/mountain.r16",
+	var mountain := _stamp("res://addons/terrain/terrain_stamp/stamps/mountain.r16",
 			Vector3(-60.0, 0.0, 40.0), 50.0, 0.6)
-	var canyon := _stamp("res://world/terrain_stamp/stamps/canyon.r16",
+	var canyon := _stamp("res://addons/terrain/terrain_stamp/stamps/canyon.r16",
 			Vector3(90.0, 0.0, -70.0), -20.0, -0.3)
 	var stamped := _terrain([mountain, canyon])
 	await process_frame

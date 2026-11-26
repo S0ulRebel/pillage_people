@@ -34,11 +34,11 @@ func _run() -> void:
 
 	var terrain := StaticBody3D.new()
 	terrain.name = "Terrain"
-	terrain.set_script(load("res://world/terrain.gd"))
-	terrain.raw_path = "res://terrain/island.r16"
+	terrain.set_script(load("res://addons/terrain/terrain.gd"))
+	terrain.raw_path = "res://addons/terrain/data/island.r16"
 	terrain.world_size = 620.0
 	terrain.height_scale = 180.0
-	var stamp: TerrainStamp = load("res://world/terrain_stamp/terrain_stamp.tscn").instantiate()
+	var stamp: TerrainStamp = load("res://addons/terrain/terrain_stamp/terrain_stamp.tscn").instantiate()
 	stamp.name = "Pad"
 	stamp.mode = TerrainStamp.Mode.FLATTEN
 	stamp.shape = TerrainStamp.Shape.SOFT_RECT
