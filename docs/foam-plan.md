@@ -381,3 +381,144 @@ project already rejects view-dependent outlines).
   walls meet; faded where a pixel spans more than a quarter metre.
 - Tried on the way: the whole crest band as lace came out as fat white patches with honeycomb in
   them, and solid tufts as blobs; the strip and thin walls fixed it.
+
+### Step 8e: whitecaps tuned
+
+- One net of larger cells (1.2 m, squeezed 1.4x across the crests), a narrower strip on a fair
+  day: mostly one branching chain per crest rather than closed cells. The finer second net put a
+  spike on every chain and is out.
+- Walls taper from full on the crest line to nothing at the strip's edges, a little wider or
+  narrower cell by cell; knots are round beads (distance from the cell centre less a share of the
+  distance off the wall), not stars.
+- A pale glow round the white, the swatches' way: the same walls and beads, wider, in the foam's
+  mid tone.
+- Open water from the gameplay camera: 1.5% white.
+
+### Step 8f: ridged-noise whitecaps, and the swatches' blue
+
+- Colours measured on the "small waves" swatch against ours: ours were greener and flatter (the
+  lit tone only 14 levels above the mid, the swatch's about 50). Offshore colours moved bluer
+  (`lagoon_colour` (0.02, 0.45, 0.68), `deep_colour` (0.03, 0.31, 0.56)); the chop's dark faces
+  now darken toward blue (0.7, 0.72, 0.8 of the mid) and its tops lift in green and blue. Measured
+  dark / mid / light: ours (7, 79, 130) / (9, 93, 144) / (60, 140, 174) against the swatch's
+  (1, 80, 138) / (5, 112, 172) / (39, 168, 220).
+- Whitecaps are ridged noise (the art director's read of the swatches): value noise folded at
+  its middle, |2n - 1|, is zero along sharp creases that zigzag and wander. Each crease is drawn
+  a fixed number of pixels wide (its value over its own slope), widest on the crest line and
+  thinning to nothing at the strip's edges, with a pale glow round it; three octaves, each finer,
+  each shown only near the coarser one's creases, so the fine ones grow off them as branches. In
+  the crest-aligned frame, so most run along the waves. Replaces the cell net.
+- Tried: thresholding the ridged value itself gave fat blobs where the noise is flat; laying the
+  cell net along the height contours gave glyph-like scribbles.
+- Open water from the gameplay camera: 2.6% white.
+
+### Step 8g: light through the crests (subsurface scattering, painted)
+
+- The swatches' small waves glow a lighter, saturated turquoise on the thin upper part of each
+  face, just under the crest: light through the water. Painted, not simulated: one flat toon
+  step on the chop's face turned toward the eye, high on the wave but below the whitecap strip,
+  in `sss_colour` (0.16, 0.7, 0.9) at `sss_strength` 0.85 - strongest looking toward the sun,
+  never gone (the sky lights it too). It replaces the plain lighter tone on the tops, which read
+  grey. Measured light tone now (33, 134, 181) against the swatch's (39, 168, 220).
+
+### Step 8h: whitecaps as a net of wave cells
+
+- The ridged noise read as random whirls, not the swatches' little nets of white on the waves.
+  Now each small wave is a cell of a Voronoi net (`wave_cells`), 5 m along the crests and 2.4 m
+  across, bent by noise so the crests arch, drifting with the waves. A cell's walls are the net:
+  the wall behind each cell is its wave's crest line, the slanting ones are the connectors that
+  join crests. `crest_strength` (0.45 by default) decides how many walls show: most crest lines
+  and some connectors on a fair day, all of them in a storm; gathered a little onto the swell's
+  crests.
+- Each shown wall is a band of the shore foam's own lace (`foam_holes`, 0.3 m cells): solid on
+  the crest line, opening into a net further from it, beads at its edge. Wide where the wave is
+  breaking (a noise along the crest), a beaded hairline where it is not, widest where walls
+  meet, and spilling further down the face than over the back. Too far to see as lace, a
+  beaded plain line. A soft pale-turquoise glow runs down the face under it.
+- The faces are shaded from the cells too: one soft gradient per wave from turquoise just under
+  its crest (the painted light through it) to dark in the trough above the next crest - so the
+  shading follows the same waves the white sits on. Softer seen from above.
+- The swatch comparison now looks into the swell, as the swatches are painted.
+  `FOAM_SEA_ONLY=1` makes tests/foam_view.gd render only the open-sea views, for tuning.
+- Open water from the gameplay camera: 1.1% white.
+
+### Step 8i: whitecaps, second pass
+
+- Fluffier foam close up: each crest is a solid core whose edge bulges into round lobes (one per
+  cell of a larger, turned lace lattice), with a fringe of the small lace round it - open net,
+  then beads. It was a scalloped ribbon of even lace.
+- The glow under a crest is measured from that wave's own crest line (`wave_cells` now also
+  returns the distance to the crest behind and its random number), not from the nearest wall,
+  and fades out toward the cell's other walls, so it no longer stops hard at a connector.
+- The crests reach further: far off they are drawn at least most of a pixel wide, and fade out
+  over 0.2-0.45 m a pixel and 80-200 m, not 0.12-0.3 m and 55-150 m.
+- Open water from the gameplay camera: 1.4% white.
+
+### Step 8j: whitecaps, joins and beads
+
+- Where two walls meet, each drew its foam only up to the line half-way between them, so the
+  foam of a junction had a straight seam. `wave_cells` now also returns the second-nearest wall
+  (distance, direction, random number), and the white is drawn from both walls
+  (`crest_wall_foam`, once each, the larger kept): junctions are one lump of foam.
+- The fringe round each crest was the small lace's walls breaking, which read as hooks. It is
+  now only the lace's knots - round beads, shrinking outward.
+- Open water from the gameplay camera: 1.4% white.
+
+### Step 8k: PROTOTYPES - a painted lattice, and whitecap events
+
+Two other ways to draw the whitecaps, from the research (Wind Waker's ocean texture; Sea of
+Thieves' foam; stylized-water breakdowns), switchable with `whitecap_style` on the ocean
+material to compare against the net (0, still the default):
+
+- 1, a painted lattice. One tile (world/wave_lattice.png, 18 m, made by
+  tools/make_wave_lattice.py) painted like the swatches: rows of overlapping arched crests,
+  white on part of each, beaded, with dots, breaking clumps and diagonal connectors down to the
+  next crest; its green channel shades each face from under its crest to the trough, its blue
+  is the glow. Laid in the crest frame drifting with the waves, wobbled by a few sines, and a
+  second copy turned 20 degrees and smaller blended in by a slow noise so it does not repeat.
+  Read from the PNG at load (no import step) while it is a prototype.
+- 2, whitecap events. The net's crest lines as hairlines only; on them, each wall breaks every
+  `event_period` (7 s) with chance `event_rate` (0.4), at its own moment: white born at the
+  wall's middle, spreading along it and down the face in the first third of its life, a solid
+  lumpy core that shrinks while lace of two sizes opens round it, then gone.
+- tests/foam_view.gd with FOAM_STYLES=1 renders styles_low.png (choppy swatch | 0 | 1 | 2),
+  styles_gameplay.png (0 | 1 | 2 from the gameplay camera) and events_time.png (style 2 at
+  four moments 1.2 s apart).
+
+### Step 8l: the painted lattice with whitecap events on its crests (now the default)
+
+- `whitecap_style` 3, the default: the painted lattice (style 1) as the base - its crest lines,
+  beads, clumps and connectors, its face shading and glow - with whitecap events breaking along
+  the lattice's own crests, not the net's walls, so the white that comes and goes sits on the
+  painted crests.
+- The tile's alpha now says which crest is above each point (a random number per crest,
+  tools/make_wave_lattice.py), read unfiltered (`wave_lattice_ids`) so it is never blended
+  between two crests. Each crest is cut into 6 m stretches that break on their own
+  (`lattice_event`): white born at a point on the crest, spreading along it and down the face
+  (the tile's green, in metres, is the distance down from the crest), then lace and gone - the
+  same life as style 2's (`whitecap_event`, now shared).
+- `event_rate` 0.3, `event_period` 7 s.
+- The net (style 0) and the two prototypes alone (1, 2) stay switchable for comparing; the net
+  code can go once this is settled.
+
+### Step 8m: fluffier whitecaps
+
+- Up close a young whitecap was one flat white shape. Now it is a heap of round puffs: the
+  outline scalloped at two sizes (big lobes round the larger lace's cells, small round bumps on
+  them from the smaller lace), the valleys between the big puffs and the part spilling furthest
+  down the face shaded blue-grey (a little of `sss_colour`), a few small bubble holes opening in
+  the solid foam as it ages, spray dots in a ring just off the edge while it is young, and a
+  pale halo round it. `whitecap_event` returns (cover, shade, halo); the shade fades out with
+  distance, where the puffs are too small to read.
+
+### Step 8n: whitecaps on the lattice no longer cut
+
+Close up, the lattice's whitecaps were cut by straight lines and broken into blocks. The
+debug view (`whitecap_debug` 1: R the crest id, G the whitecaps' extent, B the depth below the
+crest; tests/foam_view.gd with FOAM_DEBUG=1 writes debug_low.png) showed why: the tile's crest
+id was per arc, and a row's overlapping arcs keep swapping which is nearest, so the id flipped
+every metre or so along a crest and every flip read as a crest ending. The id is now per row
+of crests. Along the way: the generator fills every pixel column a crest spans (it skipped
+some), the id and depth are read at full resolution (`textureLod` 0), whitecaps are tried on
+three stretches of crest and on both copies of the tile, and shrink toward a real handover
+rather than being dimmed. Open water from the gameplay camera: 3.5% white.

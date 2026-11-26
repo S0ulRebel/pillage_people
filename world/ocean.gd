@@ -27,11 +27,11 @@ extends MeshInstance3D
 	set(value):
 		shallow_colour = value
 		_push("shallow_colour", value)
-@export var lagoon_colour := Color(0.025, 0.48, 0.60):
+@export var lagoon_colour := Color(0.02, 0.45, 0.68):
 	set(value):
 		lagoon_colour = value
 		_push("lagoon_colour", value)
-@export var deep_colour := Color(0.059, 0.336, 0.477):
+@export var deep_colour := Color(0.03, 0.31, 0.56):
 	set(value):
 		deep_colour = value
 		_push("deep_colour", value)
@@ -321,10 +321,15 @@ func setup(sea_level: float, terrain: Node3D = null, band_focus := Vector3.ZERO)
 	if terrain != null:
 		water.set_shader_parameter("terrain_height", terrain.height_texture())
 		water.set_shader_parameter("terrain_size", terrain.world_size)
-		water.set_shader_parameter("terrain_scale", terrain.height_scale)
 		water.set_shader_parameter("sea_y", sea_level)
 		water.set_shader_parameter("terrain_center", Vector2(terrain.global_position.x, terrain.global_position.z))
 		water.set_shader_parameter("terrain_base_y", terrain.global_position.y)
+		# The bed past the map, when the Terrain builds one out there.
+		var far: ImageTexture = terrain.far_texture() if terrain.has_method("far_texture") else null
+		if far != null:
+			water.set_shader_parameter("far_height", far)
+			water.set_shader_parameter("far_size", terrain.far_size())
+			water.set_shader_parameter("far_floor", terrain.far_floor())
 		if terrain.has_method("apply_shore_field"):
 			terrain.apply_shore_field(water)
 			_shore_field = terrain.shore_field()
@@ -334,6 +339,17 @@ func setup(sea_level: float, terrain: Node3D = null, band_focus := Vector3.ZERO)
 		_foam_lace = FoamLace.make()
 	_push_both("foam_lace", _foam_lace)
 	_push_both("foam_lace_ready", true)
+	# PROTOTYPE (whitecap_style 1): the painted wave lattice, read straight from the PNG so no
+	# import step is needed while comparing.
+	var lattice_path := ProjectSettings.globalize_path("res://world/wave_lattice.png")
+	if FileAccess.file_exists(lattice_path):
+		var lattice := Image.load_from_file(lattice_path)
+		if lattice != null:
+			lattice.generate_mipmaps()
+			var lattice_texture := ImageTexture.create_from_image(lattice)
+			_push("wave_lattice", lattice_texture)
+			_push("wave_lattice_ids", lattice_texture)
+			_push("wave_lattice_ready", true)
 	var sun := get_node_or_null("../Sun") as DirectionalLight3D
 	if sun != null:
 		water.set_shader_parameter("sun_direction", sun.global_transform.basis.z.normalized())

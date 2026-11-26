@@ -6,10 +6,11 @@ extends Node3D
 ## grass 3.6 to 9 - so none of them could be pointed at a seabed by changing a number. This one
 ## inverts the test: it wants water, and enough of it to keep what it plants under the swell.
 ##
-## It grows in two kinds of place, and main.gd makes one of these for each:
+## It grows in two kinds of place:
 ##
-##   scatter()  a disc round a point. main.gd finds the dive crater in the scene and passes its
-##              middle, so moving the crater in the editor moves the reef with it.
+##   scatter()  a disc round a point. Not the dive crater's reef, any more: that is a
+##              ScatterPatch under the crater in main.tscn, so it moves with the crater and
+##              nothing has to go looking for one.
 ##   fringe()   beds in the shallows along the coast, found by their depth - so a different
 ##              height map, or a stamp that pushes the beach out, is followed without anyone
 ##              writing down where the coast is. Near a point, or all the way round. Each bed is

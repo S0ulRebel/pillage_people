@@ -111,8 +111,21 @@ func _run() -> void:
 	sheet.convert(Image.FORMAT_RGB8)
 	DirAccess.make_dir_recursive_absolute(SHOTS)
 
+	# FOAM_SEA_ONLY=1 skips to the open-sea views, for tuning the whitecaps quickly.
+	var sea_only := OS.get_environment("FOAM_SEA_ONLY") == "1"
 	_aim(camera, target, inland, ARM)
 	var game := await _capture("gameplay")
+	if not sea_only:
+		await _shore_views(sheet, game, camera, target, terrain, ocean, shore, inland)
+	await _sea_views(camera, ocean, shore, inland)
+	if not sea_only:
+		await _wave_views(camera, ocean, shore, inland)
+	print("foam views: %s" % ("PASS" if _failures == 0 else "FAIL"))
+	quit(0 if _failures == 0 else 1)
+
+
+func _shore_views(sheet: Image, game: Image, camera: Camera3D, target: Vector3, terrain: Node,
+		ocean: Node, shore: Vector3, inland: Vector3) -> void:
 	_compare(sheet, game, camera, target, "compare_18m")
 	terrain.material.set_shader_parameter("shore_field_preview", true)
 	ocean.material.set_shader_parameter("shore_field_preview", true)
@@ -145,6 +158,8 @@ func _run() -> void:
 	ocean.material.set_shader_parameter("runup_preview", false)
 	ocean.hold_clock = MOMENT
 
+
+func _sea_views(camera: Camera3D, ocean: Node, shore: Vector3, inland: Vector3) -> void:
 	# Whitecaps (step 8): open water from the gameplay camera, 70 m out, and the share of it
 	# that is white - the references' water-type swatches are about 1% white in calm water,
 	# 4% choppy, 6% stormy.
@@ -163,11 +178,81 @@ func _run() -> void:
 
 	# And framed like the references' water-type swatches: from 8 m up, 30 degrees down, over
 	# open water - next to the "small waves" and "choppy" swatches.
-	camera.global_position = open_sea + Vector3.UP * 8.0 + inland * 12.0
-	camera.look_at(camera.global_position - inland * cos(deg_to_rad(30.0)) - Vector3.UP * sin(deg_to_rad(30.0)), Vector3.UP)
+	# Looking into the swell, the way the swatches are painted: the waves come toward the eye
+	# and their crests run across the frame.
+	var swell: Vector4 = ocean.wave_1
+	var into := -Vector3(swell.x, 0.0, swell.y).normalized()
+	camera.global_position = open_sea + Vector3.UP * 8.0 - into * 12.0
+	camera.look_at(camera.global_position + into * cos(deg_to_rad(30.0)) - Vector3.UP * sin(deg_to_rad(30.0)), Vector3.UP)
 	var low := await _capture("open_sea_low")
 	_swatches(low)
+	if OS.get_environment("FOAM_DEBUG") == "1":
+		ocean.material.set_shader_parameter("whitecap_debug", 1)
+		await _capture("debug_low")
+		ocean.material.set_shader_parameter("whitecap_debug", 0)
+	if OS.get_environment("FOAM_STYLES") == "1":
+		await _style_views(camera, ocean, open_sea, inland, low)
 
+
+## PROTOTYPE comparison (docs/foam-plan.md, 8k): each whitecap_style from the swatch framing
+## and from the gameplay camera, next to the "choppy" swatch, and style 2's events over time.
+##   styles_low.png       choppy swatch | net | painted lattice | events | lattice + events
+##   styles_gameplay.png  the same four styles from the gameplay camera
+##   events_time.png      lattice + events at four moments 1.2 s apart
+func _style_views(camera: Camera3D, ocean: Node, open_sea: Vector3, inland: Vector3,
+		low: Image) -> void:
+	var low_xf := camera.global_transform
+	var sheet := Image.load_from_file(ProjectSettings.globalize_path(WATER_SHEET))
+	sheet.convert(Image.FORMAT_RGB8)
+	var h := low.get_height()
+	var swatch := sheet.get_region(WATER_SWATCHES[2])
+	swatch.resize(int(round(float(h) * float(WATER_SWATCHES[2].size.x) / float(WATER_SWATCHES[2].size.y))), h,
+			Image.INTERPOLATE_LANCZOS)
+	var lows: Array[Image] = [swatch]
+	var tops: Array[Image] = []
+	for style in 4:
+		ocean.material.set_shader_parameter("whitecap_style", style)
+		camera.global_transform = low_xf
+		lows.append(_middle(await _capture("style_%d_low" % style), 0.9))
+		_aim(camera, open_sea + Vector3.UP * TARGET_HEIGHT, inland, ARM)
+		tops.append(_middle(await _capture("style_%d_gameplay" % style), 0.9))
+	_strip(lows, "styles_low")
+	_strip(tops, "styles_gameplay")
+	ocean.material.set_shader_parameter("whitecap_style", 3)
+	camera.global_transform = low_xf
+	var times: Array[Image] = []
+	for k in 4:
+		ocean.hold_clock = MOMENT + 1.2 * float(k)
+		times.append(_middle(await _capture("events_%d" % k), 0.9))
+	ocean.hold_clock = MOMENT
+	_strip(times, "events_time")
+	ocean.material.set_shader_parameter("whitecap_style", 3)
+
+
+func _middle(image: Image, aspect: float) -> Image:
+	var img := image.duplicate() as Image
+	img.convert(Image.FORMAT_RGB8)
+	var h := img.get_height()
+	var w := int(round(float(h) * aspect))
+	return img.get_region(Rect2i((img.get_width() - w) / 2, 0, w, h))
+
+
+func _strip(parts: Array[Image], tag: String) -> void:
+	var h := parts[0].get_height()
+	var total := 0
+	for part in parts:
+		total += part.get_width() + 12
+	var out := Image.create_empty(total, h, false, Image.FORMAT_RGB8)
+	out.fill(Color(0.08, 0.09, 0.12))
+	var x := 0
+	for part in parts:
+		out.blit_rect(part, Rect2i(Vector2i.ZERO, part.get_size()), Vector2i(x, 0))
+		x += part.get_width() + 12
+	out.save_png("%s/%s.png" % [SHOTS, tag])
+	print("  %s" % tag)
+
+
+func _wave_views(camera: Camera3D, ocean: Node, shore: Vector3, inland: Vector3) -> void:
 	# The waves, seen from high over the coast: the surface's height drawn in bands, at three
 	# moments two seconds apart, so the shore waves can be seen coming in parallel to the beach
 	# and wrapping round it. And the same view as the game draws it.
@@ -180,8 +265,6 @@ func _run() -> void:
 	ocean.material.set_shader_parameter("wave_preview", false)
 	ocean.hold_clock = MOMENT
 	await _capture("overview")
-	print("foam views: %s" % ("PASS" if _failures == 0 else "FAIL"))
-	quit(0 if _failures == 0 else 1)
 
 
 func _aim(camera: Camera3D, target: Vector3, inland: Vector3, arm: float) -> void:

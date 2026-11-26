@@ -51,8 +51,8 @@ group_uniforms Colour;
 // The three zones, pushed. Sampled from the "Shallow (sand)", lagoon and "Deep ocean"
 // swatches of the art reference.
 uniform vec3 shallow_colour : source_color = vec3(0.08, 0.64, 0.68);
-uniform vec3 lagoon_colour : source_color = vec3(0.025, 0.48, 0.60);
-uniform vec3 deep_colour : source_color = vec3(0.059, 0.336, 0.477);
+uniform vec3 lagoon_colour : source_color = vec3(0.02, 0.45, 0.68);
+uniform vec3 deep_colour : source_color = vec3(0.03, 0.31, 0.56);
 // Metres of still-water depth from shallow_colour to deep_colour, pushed. Twice this also
 // caps the optical path used for absorption (stage 8): deeper than that, water is water.
 uniform float depth_fade : hint_range(1.0, 60.0) = 26.0;
@@ -165,17 +165,52 @@ group_uniforms Chop;
 // things float on (ocean.gd) the same. Material-only.
 uniform float chop_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float chop_longest : hint_range(1.0, 15.0) = 5.0;
-// How strongly the three tones step the water's colour: the trough and turned-away faces this
-// much darker, the tops this much lighter. Material-only.
-uniform float chop_tone : hint_range(0.0, 0.5) = 0.24;
+// How strongly the three tones step the water's colour, 0 none, 1 the swatches': measured on
+// the "small waves" swatch, the dark faces are about 0.7 of the mid tone in red and green and
+// 0.8 in blue, and the lit tops brighter in green and blue, not red. Material-only.
+uniform float chop_tone : hint_range(0.0, 1.5) = 1.0;
+// Light through the crests (subsurface scattering, painted): the turquoise the upper face of
+// each small wave glows, and how strongly. Measured on the "small waves" swatch's lit faces.
+// Material-only.
+uniform vec3 sss_colour : source_color = vec3(0.16, 0.7, 0.9);
+uniform float sss_strength : hint_range(0.0, 1.0) = 0.85;
+// Metres a wave cell (one small wave) spans along its crest and across, and how thick a bare
+// crest line is, in metres - it beads and thins along its length about that, and swells into a
+// band of lace where the wave breaks. Material-only.
+uniform vec2 wave_cell_size = vec2(5.0, 2.4);
+uniform float cell_line : hint_range(0.01, 0.2) = 0.05;
 
 // ---- Crest glints -----------------------------------------------------------------------
 group_uniforms Crests;
-// Whitecaps: the shore foam's lace along the crests of the small waves - a net of walls and
-// knots, zigzagging and branching, the way the water-type swatches draw them. Sparse on a fair day, joining into a net as the
-// sea gets up - the swatches go from about 1% white (calm) to 4% (choppy) and 6% (stormy).
-// 0 none, 0.3 a fair day, 1 a storm. Material-only.
-uniform float crest_strength : hint_range(0.0, 1.0) = 0.3;
+// Whitecaps: the walls of the wave cells (wave_cells) - a crest line along the top of each
+// small wave, made of the shore foam's lace, and connectors joining neighbouring crests into a
+// net, the way the water-type swatches draw them. Sparse on a fair day, joining into a net as
+// the sea gets up - the swatches go from about 1% white (calm) to 4% (choppy) and 6% (stormy).
+// 0 none, 0.45 a fair day, 1 a storm. Material-only.
+uniform float crest_strength : hint_range(0.0, 1.0) = 0.45;
+// PROTOTYPES of other ways to draw the whitecaps, for comparing (docs/foam-plan.md, 8k):
+//   0 the wave-cell net (above)
+//   1 a painted lattice: one painted tile of arched crests, beads, clumps and connectors
+//     (world/wave_lattice.png) laid over the sea twice, at two scales and angles, wobbled, the
+//     way Wind Waker lays its ocean texture; it also shades the faces
+//   2 whitecap events: the net's crest lines as hairlines only, and on them whitecaps that are
+//     born, spread along the crest, turn to lace and go, each at its own moment
+//   3 the two together: the painted lattice, with whitecap events breaking along its crests
+uniform int whitecap_style : hint_range(0, 3) = 3;
+uniform sampler2D wave_lattice : filter_linear_mipmap, repeat_enable;
+// The same tile unfiltered, for its alpha - which crest is above each point - which must not be
+// blended between two crests.
+uniform sampler2D wave_lattice_ids : filter_nearest, repeat_enable;
+uniform bool wave_lattice_ready = false;
+// Metres one lattice tile spans.
+uniform float lattice_size : hint_range(4.0, 40.0) = 18.0;
+// The share of crest walls breaking in any whitecap cycle, and a cycle's seconds.
+uniform float event_rate : hint_range(0.0, 1.0) = 0.3;
+uniform float event_period : hint_range(1.0, 30.0) = 7.0;
+// Draws what the lattice's whitecaps are placed by, for checking: 1 the raw values for the
+// copy of the tile that shows more - R the id of the crest row above, G the whitecaps'
+// extent, B how far below the crest.
+uniform int whitecap_debug : hint_range(0, 1) = 0;
 
 // ---- Object bands -----------------------------------------------------------------------
 group_uniforms Object_Bands;
@@ -375,6 +410,238 @@ vec2 shore_wave_slope(vec2 p, vec4 field) {
     vec2 ph = shore_wave_phase(field);
     float visible = 1.0 - smoothstep(0.5, 2.0, fwidth(ph.x));
     return shore_direction(p, field) * shore_wave_steepness * blend * ph.y * cos(ph.x) * visible;
+}
+
+// THE WAVE CELLS: the small waves as the swatches paint them - arched faces overlapping like
+// scales, a white crest line along the top of each, and in choppy water short connectors
+// joining neighbouring crest lines into a net whose cells are the waves. A Voronoi net in a
+// frame squeezed across the crests (cells `size`.x metres along them, .y across), bent by
+// noise so the crest lines arch and wander, drifting with the waves. Returns:
+//   x  distance to the nearest wall, in metres
+//   y  which way that wall's normal points across the crests: -1 the wall BEHIND this point
+//      (the crest of this wave), +1 AHEAD of it (the trough before the next), 0 a connector
+//   z  distance to the second-nearest wall, in metres - small near a corner, where walls meet
+//      in a knot
+//   w  a random number for that wall, the same all along it, for which walls show
+// and `crest_info`: x where the point lies between the crest behind it (0) and the wall ahead
+// (1), for the shading down each wave's face; y metres to that crest behind (roughly); z its
+// random number (as w) - for the glow under the crest, which must not stop where a connector
+// becomes the nearest wall; and `second`: the second-nearest wall as (distance in metres, y, w
+// as above), so the foam of two walls meeting at a corner is drawn from both, without a seam.
+vec4 wave_cells(vec2 p, vec2 along, vec2 travel, vec2 size, float drift, out vec3 crest_info,
+        out vec3 second, out vec2 mids) {
+    vec2 q = vec2(dot(p, along) / size.x, (dot(p, travel) - drift) / size.y);
+    float wx = noise(q * 0.9 + vec2(3.1, 0.0));
+    float wy = noise(q * 0.9 + vec2(0.0, 5.7));
+    q.y += (wy - 0.5) * 0.9 + 0.18 * sin(q.x * 5.65 + wx * 3.0);
+    q.x += (wx - 0.5) * 0.5;
+    vec2 cell = floor(q);
+    vec2 f = q - cell;
+    // The nearest cell centre.
+    float best = 1.0e9;
+    vec2 near = vec2(0.0);
+    vec2 near_id = vec2(0.0);
+    for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+            vec2 id = cell + vec2(float(i), float(j));
+            vec2 o = vec2(hash(id + vec2(1.3, 7.1)), hash(id + vec2(8.2, 2.7))) * 0.8 + 0.1;
+            vec2 r = vec2(float(i), float(j)) + o - f;
+            float d = dot(r, r);
+            if (d < best) {
+                best = d;
+                near = r;
+                near_id = id;
+            }
+        }
+    }
+    // The walls round it: each the perpendicular bisector to a neighbour's centre.
+    float b1 = 1.0e9;
+    float b2 = 1.0e9;
+    float normal_y = 0.0;
+    float which = 0.0;
+    float behind = 1.0;
+    float ahead = 1.0;
+    float behind_which = 1.0;
+    float normal_y2 = 0.0;
+    float which2 = 1.0;
+    vec2 mid1 = vec2(0.0);
+    vec2 mid2 = vec2(0.0);
+    for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+            vec2 id = near_id + vec2(float(i), float(j));
+            vec2 o = vec2(hash(id + vec2(1.3, 7.1)), hash(id + vec2(8.2, 2.7))) * 0.8 + 0.1;
+            vec2 r = id - cell + o - f;
+            vec2 d = r - near;
+            float len = length(d);
+            if (len < 1.0e-4) {
+                continue;
+            }
+            float border = dot(0.5 * (near + r), d / len);
+            if (d.y < -0.35 * len) {
+                if (border < behind) {
+                    behind = border;
+                    vec2 lo_b = min(near_id, id);
+                    vec2 hi_b = max(near_id, id);
+                    behind_which = hash(lo_b * 1.7 + hi_b * 3.1 + vec2(5.1, 0.3));
+                }
+            } else if (d.y > 0.35 * len) {
+                ahead = min(ahead, border);
+            }
+            vec2 lo = min(near_id, id);
+            vec2 hi = max(near_id, id);
+            float this_which = hash(lo * 1.7 + hi * 3.1 + vec2(5.1, 0.3));
+            vec2 mid = 0.5 * (near + r);
+            if (border < b1) {
+                b2 = b1;
+                normal_y2 = normal_y;
+                which2 = which;
+                mid2 = mid1;
+                b1 = border;
+                normal_y = d.y / len;
+                which = this_which;
+                mid1 = mid;
+            } else if (border < b2) {
+                b2 = border;
+                normal_y2 = d.y / len;
+                which2 = this_which;
+                mid2 = mid;
+            }
+        }
+    }
+    // To metres: a distance d across a wall whose normal (in the squeezed frame) is n is
+    // d / |(n.x / size.x, n.y / size.y)| metres - so a connector, which runs across the crests,
+    // is as thin as a crest line.
+    float normal_x = sqrt(max(1.0 - normal_y * normal_y, 0.0));
+    float to_metres = 1.0 / max(length(vec2(normal_x / size.x, normal_y / size.y)), 0.0001);
+    crest_info = vec3(behind / max(behind + ahead, 0.0001), behind * size.y, behind_which);
+    float normal_x2 = sqrt(max(1.0 - normal_y2 * normal_y2, 0.0));
+    float to_metres2 = 1.0 / max(length(vec2(normal_x2 / size.x, normal_y2 / size.y)), 0.0001);
+    second = vec3(b2 * to_metres2, normal_y2, which2);
+    // Metres from the point to each wall's middle (the midpoint between the two centres).
+    mids = vec2(length(mid1 * size), length(mid2 * size));
+    return vec4(b1 * to_metres, normal_y, b2 * to_metres2, which);
+}
+
+// The white of one wave-cell wall at `dist` metres from it (normal `ny`, random number
+// `which`, as wave_cells gives them) - see stage 6. `other` is the distance to the next wall
+// (for the knot where they meet), `beads` and `breaking` the noises along the crest, `fine`
+// and `coarse` the two lace samples, `aa` and `aa_c` the distance's and the lace's pixel
+// widths, `px` metres per pixel. Returns (the white as lace, the white as a plain line for
+// when the lace is too small to see).
+vec2 crest_wall_foam(float dist, float ny, float which, float other, float strength,
+        float beads, float breaking, vec3 fine, vec3 coarse, float aa, float aa_c, float px,
+        float swell_up) {
+    float shown = abs(ny) > 0.7 ? step(which, 0.2 + 0.7 * strength) : step(which, strength * 0.7);
+    // Gathered a little onto the swell's crests: fewer walls in its troughs.
+    shown *= smoothstep(-1.1, -0.6, 0.5 * swell_up + (which - 0.5));
+    float spill = ny < -0.35 ? 1.0 : 0.45;
+    float knot = max(0.5 - other / max(wave_cell_size.y, 0.01), 0.0) * 0.35;
+    float band = (cell_line * (0.25 + 0.9 * beads) + (0.26 * breaking + knot) * spill);
+    // A solid core whose edge bulges into round lobes, one per cell of the larger lace.
+    float lobe = band * (0.35 + 1.0 * smoothstep(0.65, 0.1, coarse.x) * (0.5 + coarse.y));
+    float solid = clamp((lobe - dist) / aa * 0.5 + 0.5, 0.0, 1.0);
+    // Round it, beads: the small lace's knots, where its cell walls meet, shrinking outward.
+    float reach = lobe * 1.9 + 0.02;
+    float inside = clamp((reach - dist) / aa * 0.5 + 0.5, 0.0, 1.0);
+    float k = mix(0.5, 0.68, clamp((dist - lobe) / max(reach - lobe, 0.001), 0.0, 1.0));
+    float bead = smoothstep(k - aa_c, k + aa_c, fine.x) * inside;
+    // A hairline core so the crest reads as one line even where it is thin.
+    float core = clamp((cell_line * 0.35 * beads - dist) / aa * 0.5 + 0.5, 0.0, 1.0);
+    float lace = max(max(solid, bead), core);
+    // Far off: at least most of a pixel wide, beaded, as the swatches paint distant crests.
+    float plain = clamp((max(band * 0.45, px * 0.6) - dist) / aa * 0.5 + 0.5, 0.0, 1.0) * 0.85
+        * smoothstep(0.3, 0.45, beads + 0.25 * breaking);
+    return vec2(lace, plain) * shown;
+}
+
+// A whitecap event at `dist` metres from its crest (down the face; the back takes `spill` of
+// that) and `mid` metres along the crest from its middle, for a crest whose random number is
+// `which`. Every event_period seconds, at its own moment, the crest breaks with chance
+// event_rate: white is born at the middle, spreads along the crest and down the face in the
+// first third of its life, then opens into lace and goes.
+//
+// Fluffy, as the swatches paint breaking foam: a heap of round puffs, not one flat shape. The
+// outline is scalloped at two sizes - big lobes round the cells of the larger lace, small
+// round bumps on them from the smaller lace - like cauliflower. Inside, the valleys between
+// the big puffs and the part spilling furthest down the face are shaded blue-grey, so the
+// puffs read as round; a few small bubble holes open in the solid foam, and spray dots fly
+// just off its edge. As it ages the solid heap shrinks and lace of two sizes opens round it.
+// Returns (cover, shade 0 lit .. 1 shaded, pale halo round it).
+vec3 whitecap_event(float dist, float mid, float which, float spill, vec3 fine, vec3 coarse,
+        float t, float extent) {
+    float life = event_period * 0.55;
+    float cyc = t / max(event_period, 0.1) + which * 7.13;
+    float n = floor(cyc);
+    float a = fract(cyc) * event_period / life;
+    float chosen = step(hash(vec2(which * 91.7, n * 1.37)), event_rate) * step(a, 1.0);
+    float size = 0.7 + 0.6 * hash(vec2(n * 3.1, which * 17.0));
+    float grow = sqrt(clamp(a * 3.0, 0.0, 1.0));
+    // `extent` shrinks it (0 gone, 1 full size) where it must end before a hard line.
+    float w = mix(0.08, 0.7, grow) * spill * size * extent;
+    float r = mix(0.5, 3.4, grow) * size * extent;
+    float e = length(vec2(dist / max(w, 0.001), mid / r));
+    // The scalloped outline: big lobes, and small round bumps on them.
+    float lobe = smoothstep(0.65, 0.05, coarse.x);
+    float bump = smoothstep(0.55, 0.05, fine.x);
+    float edge = 0.62 + 0.38 * lobe * (0.5 + coarse.y) + 0.16 * bump;
+    // Capped: where the crest above changes, e jumps, and an unbounded width smeared the jump
+    // across whole pixel quads, in blocks.
+    float e_aa = clamp(fwidth(e), 0.01, 0.08);
+    float shape = 1.0 - smoothstep(edge - e_aa, edge + e_aa, e);
+    // The solid heap, shrinking with age, with small round bubble holes in some of the small
+    // cells, growing as it ages.
+    float core_edge = edge * (1.0 - smoothstep(0.35, 0.95, a)) * 0.9;
+    float core = 1.0 - smoothstep(core_edge - e_aa, core_edge + e_aa, e);
+    float aa_f = max(fwidth(fine.x), 0.003);
+    float hole_r = mix(0.05, 0.16, a) * step(0.72, fine.y);
+    core *= smoothstep(hole_r - aa_f, hole_r + aa_f, fine.x);
+    // Lace round it that opens with age: holes of two sizes together.
+    float lace_age = clamp(mix(0.3, 1.0, a) + (e - core_edge) * 0.25, 0.0, 1.0);
+    float lace = min(foam_holes(fine, lace_age).x,
+        foam_holes(coarse, max(lace_age * 1.2 - 0.3, 0.0)).x);
+    float cover = max(lace, core) * shape;
+    // Spray: the small lace's knots, in some cells, in a ring just outside the edge.
+    float ring = step(edge, e) * (1.0 - smoothstep(edge * 1.15, edge * 1.4, e));
+    float dots = smoothstep(0.6 - aa_f, 0.6 + aa_f, fine.x) * step(0.55, fine.y) * ring
+        * (1.0 - smoothstep(0.5, 1.0, a));
+    cover = max(cover, dots);
+    // Shade: in the valleys between the big puffs (near the larger lace's cell walls), and
+    // down the spill, furthest from the crest.
+    float valley = 1.0 - smoothstep(0.0, 0.14, coarse.z);
+    float low = smoothstep(0.35, 0.95, dist / max(w * edge, 0.001));
+    float shade = clamp(max(valley * 0.55, low * 0.6) * (0.6 + 0.4 * (1.0 - bump)), 0.0, 1.0);
+    float halo = (1.0 - smoothstep(edge, edge * 1.8, e)) * (1.0 - smoothstep(0.6, 1.0, a));
+    return vec3(cover, shade, halo) * chosen;
+}
+
+// Style 2: a whitecap event on one wave-cell wall (distance, direction, random number and
+// distance from its middle as wave_cells gives them). Crest walls and slanting ones break;
+// the spill goes down the face.
+vec3 wall_event(float dist, float ny, float which, float mid, vec3 fine, vec3 coarse, float t) {
+    float spill = ny < -0.35 ? 1.0 : 0.35;
+    return whitecap_event(dist, mid, which, spill, fine, coarse, t, 1.0) * step(0.35, abs(ny));
+}
+
+// Style 3: whitecap events on the painted lattice's crests. `along` metres along the crests,
+// `below` metres down the face from the crest above, `crest_id` that crest's random number
+// (the tile's alpha). The crests are cut into stretches `stretch` metres long, each breaking on
+// its own; this stretch and one either side are tried, so a whitecap can spread over a
+// stretch's end (a whitecap reaches at most about 5.5 m from its middle, which lies at least
+// 1.5 m inside its stretch).
+vec3 lattice_event(float along, float below, float crest_id, vec3 fine, vec3 coarse, float t,
+        float extent) {
+    const float stretch = 6.0;
+    float k = floor(along / stretch);
+    vec3 best = vec3(0.0);
+    for (int i = -1; i <= 1; i++) {
+        float kk = k + float(i);
+        float which = hash(vec2(kk * 1.31 + 0.5, crest_id * 97.3));
+        float centre = (kk + 0.25 + 0.5 * hash(vec2(kk * 5.7, crest_id * 13.1))) * stretch;
+        vec3 one = whitecap_event(below, along - centre, which, 1.0, fine, coarse, t, extent);
+        // The shade goes with whichever covers more.
+        best = vec3(max(best.x, one.x), one.x > best.x ? one.y : best.y, max(best.z, one.z));
+    }
+    return best;
 }
 
 // How much of the waves this pixel keeps, three ways:
@@ -708,56 +975,143 @@ void fragment() {
     float object_band = object_line;
 
     // ---- 6. Crest glints ----------------------------------------------------------------
-    // The chop (see its uniforms): its height here, which the whitecaps are drawn from and
-    // which shades the open water in three tones (stage 8).
     vec2 crest_p = world_point.xz;
-    vec4 chop = chop_at(crest_p, clock);
     // The swell under it: whitecaps gather on the swell's crests, as they do on a real sea.
     vec2 d1 = wave_1.xy / max(length(wave_1.xy), 0.0001);
     float k1 = TAU / max(wave_1.w, 0.01);
     float swell_up = sin(k1 * dot(d1, crest_p) - sqrt(9.8 * k1) * clock * wave_speed);
-    // The whitecaps are the shore foam's lace, not lines: the walls of a net of cells -
-    // zigzagging, branching, meeting in fat knots, like lightning or cracked glass - shown
-    // only where the chop runs high, so the net lies along each crest. The cells are squeezed
-    // across the crests and bent by the chop, so most walls run along the waves and stray
-    // branches shoot off other ways. Each cell's half of each wall comes and goes with its
-    // own random number, so on a fair day the net is broken fragments on the crests; as
-    // crest_strength rises the band along each crest widens, the fragments join, and the
-    // sea is the lightning net of the "choppy" swatch. Two sizes of cell at once, for
-    // branches within branches.
+    // The whitecaps are the wave cells' walls (see wave_cells): a white crest line along the
+    // top of each small wave - thick and thin along its length, with round knots where walls
+    // meet - and, as the sea gets up, connectors joining neighbouring crest lines into the net
+    // of the "choppy" swatch. crest_strength decides how many walls show: on a fair day most
+    // crest lines and few connectors, in a storm all of them. A pale glow round the white.
     float strength = clamp(crest_strength, 0.0, 1.0);
-    float level = mix(0.5, 0.2, strength) - swell_up * 0.15;
-    // A strip along each crest - one level of the chop's height, some way either side of it -
-    // narrow on a fair day, so only the walls crossing it show: a zigzag chain along the
-    // crest, a branch or two off it. Wider as the sea gets up, so the chains of neighbouring
-    // crests reach each other and join into the net.
-    float strip = 1.0 - smoothstep(0.0, mix(0.13, 0.35, strength), abs(chop.x - level));
     vec2 crest_side = vec2(-d1.y, d1.x);
-    vec2 net_p = vec2(dot(crest_p, crest_side), dot(crest_p, d1) * 1.8 + chop.x * 0.6);
-    float crest = 0.0;
-    for (int n = 0; n < 2; n++) {
-        vec3 lace = foam_lace_at(net_p, n == 0 ? 0.9 : 0.45, n == 1);
-        float aa_w = max(fwidth(lace.z), 0.004);
-        float aa_c = max(fwidth(lace.x), 0.004);
-        // The finer net only in the middle of the strip.
-        float here = n == 0 ? strip : smoothstep(0.5, 1.0, strip);
-        // Walls thin, thinning toward the strip's edges; broken cell by cell.
-        float w = (n == 0 ? 0.075 : 0.05) * here;
-        float wall = (1.0 - smoothstep(w - aa_w, w + aa_w, lace.z))
-            * step(lace.y, here * 1.7) * step(0.001, w);
-        // Small beads where walls meet, in the strip's middle.
-        float k = 0.74;
-        float knot = smoothstep(k - aa_c, k + aa_c, lace.x) * step(0.6, here);
-        crest = max(crest, max(wall, knot));
+    // The cells drift with the small waves: about the speed of a chop_longest wave.
+    float cell_drift = sqrt(9.8 * chop_longest / TAU) * clock * wave_speed;
+    vec3 crest_info;
+    vec3 second_wall;
+    vec2 wall_mids;
+    vec4 cells = wave_cells(crest_p, crest_side, d1, wave_cell_size, cell_drift, crest_info,
+        second_wall, wall_mids);
+    float cell_face = crest_info.x;
+    // Each shown wall is white (crest_wall_foam): a solid core swelling into round lobes, with a
+    // fringe of beads - fluffy, as the swatches paint breaking crests - wide where the wave is
+    // breaking and a beaded hairline where it is not, changing along the crest, and spilling
+    // further down the face (ahead) than over the back. Widest where walls meet. Drawn from the
+    // nearest wall and the next one too, so where two meet their foam joins without a seam.
+    vec2 along_q = vec2(dot(crest_p, crest_side), dot(crest_p, d1) - cell_drift);
+    vec2 lace_p = crest_p - d1 * cell_drift;
+    vec3 fine = foam_lace_at(lace_p, 0.2, false);
+    vec3 coarse = foam_lace_at(lace_p, 0.6, true);
+    float beads = noise(along_q * vec2(2.2, 2.2) + vec2(1.0, 4.0));
+    float lace_px = length(vec2(fwidth(crest_p.x), fwidth(crest_p.y)));
+    float aa_c = max(fwidth(fine.x), 0.003);
+    // (Style 2 draws its breaking as events instead: bare hairlines here.)
+    float no_breaking = whitecap_style == 2 ? 0.0 : 1.0;
+    float breaking = smoothstep(0.5, 0.85,
+        noise(along_q * vec2(0.45, 0.9) + vec2(7.0, 3.0) + cells.w * 13.0)) * no_breaking;
+    vec2 wall_one = crest_wall_foam(cells.x, cells.y, cells.w, second_wall.x, strength, beads,
+        breaking, fine, coarse, max(fwidth(cells.x), 0.0005), aa_c, lace_px, swell_up);
+    float breaking_two = smoothstep(0.5, 0.85,
+        noise(along_q * vec2(0.45, 0.9) + vec2(7.0, 3.0) + second_wall.z * 13.0)) * no_breaking;
+    vec2 wall_two = crest_wall_foam(second_wall.x, second_wall.y, second_wall.z, cells.x,
+        strength, beads, breaking_two, fine, coarse, max(fwidth(second_wall.x), 0.0005), aa_c,
+        lace_px, swell_up);
+    vec2 walls = max(wall_one, wall_two);
+    // The lace until it is too small to see, then the plain line, before the lace can shimmer.
+    float crest = mix(foam_lace_ready ? walls.x : walls.y, walls.y, smoothstep(0.03, 0.07, lace_px));
+    // How shaded the white is (the whitecap events' puffs), and their pale halo.
+    float crest_shade = 0.0;
+    float event_halo = 0.0;
+    vec3 debug_colour = vec3(-1.0);
+    if (whitecap_style == 2 && foam_lace_ready) {
+        // Hairlines a little fainter, and the events on top.
+        float t_event = clock * wave_speed;
+        vec3 ev_one = wall_event(cells.x, cells.y, cells.w, wall_mids.x, fine, coarse, t_event);
+        vec3 ev_two = wall_event(second_wall.x, second_wall.y, second_wall.z, wall_mids.y, fine,
+            coarse, t_event);
+        vec3 events = ev_one.x >= ev_two.x ? vec3(ev_one.xy, max(ev_one.z, ev_two.z))
+            : vec3(ev_two.xy, max(ev_one.z, ev_two.z));
+        crest_shade = events.y * step(crest * 0.8, events.x);
+        crest = max(crest * 0.8, events.x * (1.0 - smoothstep(0.05, 0.12, lace_px) * 0.5));
+        event_halo = events.z;
     }
-    // The net's walls are a few centimetres: gone where a pixel spans more than a quarter
-    // metre of sea, before they can shimmer.
+    // A pale glow down the face below the white.
+    // Measured from this wave's own crest, not the nearest wall, so it runs on past connectors.
+    float crest_glow = (1.0 - smoothstep(0.02, 0.2 + 0.35 * breaking, crest_info.y))
+        * step(crest_info.z, 0.2 + 0.7 * strength)
+        * smoothstep(-1.1, -0.6, 0.5 * swell_up + (crest_info.z - 0.5))
+        // ... and fading out toward the cell's other walls rather than stopping at them.
+        * (cells.y < -0.35 ? 1.0 : smoothstep(0.0, 0.3, cells.x));
+    if ((whitecap_style == 1 || whitecap_style == 3) && wave_lattice_ready) {
+        // The painted lattice: the tile laid in the crest frame, drifting with the waves and
+        // wobbled by a few sines (Wind Waker's way of hiding that it is a texture), and a second
+        // copy turned 20 degrees and smaller, the two blended by a slow noise about 30 m across
+        // so the tile does not repeat visibly. R white, G the face, B the glow.
+        vec2 wob = vec2(sin(along_q.y * 0.9 + clock * 0.4) + 0.5 * sin(along_q.y * 2.3 + along_q.x * 0.7 - clock * 0.6),
+            sin(along_q.x * 0.6 + clock * 0.3) + 0.5 * sin(along_q.x * 1.7 - along_q.y * 0.5)) * 0.25;
+        vec2 uv1 = (along_q + wob) / lattice_size;
+        vec2 lat2 = mat2(vec2(0.94, 0.342), vec2(-0.342, 0.94)) * along_q;
+        vec2 uv2 = (lat2 + wob.yx) / (lattice_size * 0.77) + vec2(0.37, 0.61);
+        float pick = smoothstep(0.4, 0.6, noise(crest_p * 0.035 + vec2(5.0, 1.0)));
+        vec4 tile = mix(texture(wave_lattice, uv1), texture(wave_lattice, uv2), pick);
+        crest = tile.r;
+        crest_glow = tile.b * 0.9;
+        cell_face = tile.g;
+        if (whitecap_style == 3 && foam_lace_ready) {
+            // The events break along the crests of both copies of the tile, blended as the
+            // copies are, so no whitecap is cut where one copy gives way to the other.
+            vec3 events = vec3(0.0);
+            for (int c = 0; c < 2; c++) {
+                vec2 uv = c == 0 ? uv1 : uv2;
+                float scale = lattice_size * (c == 0 ? 1.0 : 0.77);
+                float weight = c == 0 ? 1.0 - pick : pick;
+                // Read at full resolution: looked at along the sea, the eye's slant picks a mip
+                // level many texels wide, which blended neighbouring crests into stripes and
+                // cut the whitecaps along them.
+                float crest_id = textureLod(wave_lattice_ids, uv, 0.0).a;
+                float below = textureLod(wave_lattice, uv, 0.0).g * scale / 7.0;
+                // Where the tile hands one crest over to the next, the crest above changes at a
+                // hard line. Find how far along the crest that line is (the same crest looked
+                // for 0.2 m steps either way), and shrink the whitecaps toward it, so they end
+                // before it rather than being cut by it; likewise where this copy of the tile
+                // gives way to the other.
+                float step_uv = 0.2 / scale;
+                float clear = 5.0;
+                for (int j = 4; j >= 1; j--) {
+                    float left = textureLod(wave_lattice_ids, uv - vec2(float(j) * step_uv, 0.0), 0.0).a;
+                    float right = textureLod(wave_lattice_ids, uv + vec2(float(j) * step_uv, 0.0), 0.0).a;
+                    if (abs(left - crest_id) > 0.002 || abs(right - crest_id) > 0.002) {
+                        clear = float(j);
+                    }
+                }
+                float extent = smoothstep(1.0, 5.0, clear) * smoothstep(0.1, 0.6, weight);
+                if (whitecap_debug == 1 && c == (pick > 0.5 ? 1 : 0)) {
+                    // Raw: R the crest id, G the extent, B how far below the crest (of 2.6 m).
+                    debug_colour = vec3(crest_id, extent, clamp(below / 2.6, 0.0, 1.0));
+                }
+                vec3 one = lattice_event(uv.x * scale, below, crest_id, fine, coarse,
+                    clock * wave_speed, extent);
+                events = vec3(max(events.x, one.x), one.x > events.x ? one.y : events.y,
+                    max(events.z, one.z));
+            }
+            crest_shade = events.y * step(crest, events.x);
+            crest = max(crest, events.x * (1.0 - smoothstep(0.05, 0.12, lace_px) * 0.5));
+            event_halo = events.z;
+        }
+    }
+    // The walls are a few centimetres: gone where a pixel spans more than a quarter metre of
+    // sea, before they can shimmer.
     float metres_per_px = length(vec2(fwidth(crest_p.x), fwidth(crest_p.y)));
-    crest *= 1.0 - smoothstep(0.12, 0.3, metres_per_px);
+    crest *= 1.0 - smoothstep(0.2, 0.45, metres_per_px);
     // Only offshore, where the shore foam is not already drawing the waves, only where the
     // chop is still bigger than the pixels, and near.
-    crest *= smoothstep(1.5, 4.0, water_depth) * swell * smoothstep(0.35, 0.7, chop.w);
-    crest *= 1.0 - smoothstep(55.0, 150.0, range_here);
+    crest *= smoothstep(1.5, 4.0, water_depth) * swell;
+    crest *= 1.0 - smoothstep(80.0, 200.0, range_here);
+    crest_glow = max(crest_glow, event_halo * 0.45);
+    crest_glow *= (1.0 - smoothstep(0.12, 0.3, metres_per_px)) * smoothstep(1.5, 4.0, water_depth)
+        * swell * (1.0 - smoothstep(55.0, 150.0, range_here));
     // Everything white on the water, foam and crests together.
     float white = clamp(max(crest, surf), 0.0, 1.0);
 
@@ -812,17 +1166,25 @@ void fragment() {
         + water_scatter * scatter_amount * scattering_strength * sky_light
         * mix(1.0, sun_through, 0.6);
 
-    // The chop's three tones on the open water: darker in its troughs and on the faces turned
-    // away from the eye, lighter on its tops - hard toon steps, each a pixel soft. Faded out in
-    // the clear shallows, where the seabed is the picture, and where the chop is too fine to see.
-    vec2 to_eye = normalize(CAMERA_POSITION_WORLD.xz - world_point.xz + vec2(0.0001));
-    float facing_eye = dot(normalize(chop.yz + vec2(0.0001)), to_eye) * min(length(chop.yz) * 2.0, 1.0);
-    float tone = chop.x * 0.7 + facing_eye * 0.35;
-    float tone_aa = max(fwidth(tone), 0.001);
-    float tone_step = smoothstep(0.3 - tone_aa, 0.3 + tone_aa, tone)
-        - (1.0 - smoothstep(-0.3 - tone_aa, -0.3 + tone_aa, tone));
-    tone_step *= chop_tone * smoothstep(1.0, 4.0, water_depth) * smoothstep(0.35, 0.7, chop.w);
-    shaded_water *= 1.0 + tone_step;
+    // The small waves' tones, from the wave cells (stage 6): each cell a wave face, shaded
+    // smoothly from its crest behind (0) to the wall ahead (1) - turquoise just under the crest,
+    // where light comes through it (subsurface scattering, painted), mid down the face, dark in
+    // the trough just above the next crest - so every face is one soft painted gradient bounded
+    // by crest lines, as in the swatches, not stripes. The glow is strongest looking toward the
+    // sun, which shines through the crests then; never gone, since the sky lights them too.
+    // Faded out in the clear shallows, where the seabed is the picture, and where the cells are
+    // finer than the pixels; softer seen from above, where the faces are not stood up.
+    float tone_amount = chop_tone * smoothstep(1.0, 4.0, water_depth)
+        * (1.0 - smoothstep(0.12, 0.3, metres_per_px)) * mix(0.2, 1.0, smoothstep(0.3, 0.8, 1.0 - view_dir.y));
+    float dark_face = smoothstep(0.45, 0.95, cell_face) * tone_amount;
+    float upper_face = (1.0 - smoothstep(0.0, 0.42, cell_face)) * tone_amount;
+    shaded_water = mix(shaded_water, shaded_water * vec3(0.7, 0.72, 0.8), clamp(dark_face, 0.0, 1.0));
+    vec2 look = normalize(world_point.xz - CAMERA_POSITION_WORLD.xz + vec2(0.0001));
+    float toward_sun = max(dot(look, normalize(light_dir.xz + vec2(0.0001))), 0.0)
+        * smoothstep(-0.05, 0.25, light_dir.y);
+    float glow_through = upper_face * sss_strength * mix(0.55, 1.0, toward_sun);
+    shaded_water = mix(shaded_water, sss_colour * sky_light * mix(0.85, 1.1, toward_sun),
+        clamp(glow_through, 0.0, 1.0));
 
     // ---- 9. Sky reflection --------------------------------------------------------------
     shaded_water = mix(shaded_water, sky_reflection_colour * sky_light, fresnel * sky_reflection_strength);
@@ -883,8 +1245,19 @@ void fragment() {
     // at its two edges; foam and the band stay visible right up to those.
     // The contact line is foam too, in the foam's lit tone.
     vec3 banded_water = mix(shaded_water, foam_lit * sky_light, object_band);
-    vec3 white_colour = surf >= crest ? shore_white.rgb : foam_colour;
+    // The glow round the white: pale, lit through like the crest under it.
+    banded_water = mix(banded_water, mix(shaded_water, mix(sss_colour, vec3(1.0), 0.55) * sky_light, 0.6),
+        crest_glow * 0.45);
+    // The whitecaps' puffs shaded blue-grey in their valleys and down their spill, lit through
+    // a little like the crest under them; their shade fades out with distance, where the puffs
+    // are too small to read.
+    float puff_shade = crest_shade * (1.0 - smoothstep(0.03, 0.08, metres_per_px));
+    vec3 crest_colour = mix(foam_colour, mix(foam_colour, sss_colour, 0.22) * 0.9, puff_shade);
+    vec3 white_colour = surf >= crest ? shore_white.rgb : crest_colour;
     ALBEDO = mix(banded_water, white_colour * sky_light, white);
+    if (debug_colour.x >= 0.0) {
+        ALBEDO = debug_colour;
+    }
     ALPHA = edge * max(contact, max(white, object_band));
     ALPHA *= 1.0 - drawn_back * 0.85;
 

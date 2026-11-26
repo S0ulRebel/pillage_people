@@ -71,9 +71,6 @@ const WATER_FOR_FISH := 3.2
 ## schools beat one large one either way, for the reason in _stock_fish.
 @export var fish_schools := 3
 @export var fish_per_school := 120
-## Corals, grown on the floor of whatever dive crater the scene has. Per crater, not in total -
-## see _grow_reef, which finds them rather than being told where they are.
-@export var coral_count := 26
 ## Beds in the shallows, each a coral reef or a patch of weed - see Reef.fringe. Fourteen to
 ## twenty-six growths a bed, so these are few and full rather than many and thin.
 ##
@@ -452,43 +449,6 @@ func _start_sfx() -> void:
 	# which also covers any spawned later.
 
 
-## Grows a reef on the floor of every dive crater.
-##
-## Takes no spawn point, unlike every other scatterer here, because the reef does not belong
-## near the player - it belongs in the hole he dives into. That hole is authored in main.tscn,
-## so writing its coordinates here would put the same number in two places and make the second
-## one wrong the first time the crater moved.
-##
-## A crater is found the way tests/dive_hole_view.gd defines one: a stamp under Terrain that
-## ADDs a negative height, below the waterline. Sharing the definition is the point - a second
-## crater dug tomorrow gets a reef without anyone remembering to come back here.
-func _grow_reef() -> void:
-	if "--noassets" in OS.get_cmdline_user_args() or coral_count <= 0:
-		return
-	var craters: Array[Vector3] = []
-	for child in _terrain.get_children():
-		var stamp := child as TerrainStamp
-		if stamp == null or stamp.mode != TerrainStamp.Mode.ADD or stamp.strength >= 0.0:
-			continue
-		var at := stamp.global_position
-		if _terrain.height_at(at.x, at.z) < _terrain.sea_level():
-			craters.append(at)
-	if craters.is_empty():
-		print("reef: no dive crater in the scene, so nothing to grow in")
-		return
-	var reef: Node3D = Reef.new()
-	reef.name = "Reef"
-	reef.count = coral_count
-	add_child(reef)
-	# Its own generator, like every other field: adding a coral should not move every grunt.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("corals") + randi()
-	var grown := 0
-	for centre in craters:
-		grown += reef.scatter(_terrain, centre, rng, _ocean as Ocean)
-	print("reef: %d corals of %d in %d crater(s)" % [grown, coral_count * craters.size(), craters.size()])
-
-
 ## Grows beds of weed and coral in the shallows: thickest along the beach he starts on at
 ## `around`, thinner round the rest of the coast.
 ##
@@ -584,7 +544,7 @@ func _loose_shark(around: Vector3) -> void:
 ## about it, the same split as shoot_at and aim_point.
 func _watch_cannons() -> void:
 	var sfx := get_node_or_null("Sfx")
-	for node in get_tree().get_nodes_in_group("cannons"):
+	for node in get_tree().get_nodes_in_group(Groups.CANNONS):
 		var gun := node as Node3D
 		if gun == null or not gun.has_signal("manned_changed"):
 			continue
@@ -894,7 +854,10 @@ func _ready() -> void:
 			tunnel_mode = true
 	# A tunnel used to cancel the coastal layout outright, which is why a cave meant giving up
 	# the shoreline spawn, the moored ship and the rock-and-palm grouping - and why it looked
-	# like the study could not cope with holes in the terrain. It copes fine; it was never asked.
+	# like the study could not cope with holes in the terrain. It was never asked - though once it
+	# was, it turned out not to look for holes either, and stood its rocks in the mouth of a tunnel
+	# that opened on its beach. It keeps clear of openings now: see HOLE_CLEARANCE in
+	# world/coastal_study.gd.
 	#
 	# The exclusion is only right for a GENERATED tunnel. plan_tunnel_ends() is planned around
 	# the spawn as it stands BEFORE the study runs, so letting the study move the spawn
@@ -945,7 +908,6 @@ func _ready() -> void:
 	_scatter_grass(spawn)
 	_plant_palms(spawn)
 	_place_barrels(spawn)
-	_grow_reef()
 	_loose_shark(spawn)
 	_stock_fish(spawn)
 	_spawn_enemies(spawn)
